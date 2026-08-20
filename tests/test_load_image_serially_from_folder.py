@@ -82,7 +82,7 @@ class SerialLoaderTests(unittest.TestCase):
                 serial, "load_and_process_images", return_value=["one tensor"]
             ) as process:
                 result = serial.LoadImageSeriallyFromFolder().load(
-                    directory, "second.png"
+                    directory, "second.png", True
                 )
 
         self.assertEqual(
@@ -96,23 +96,43 @@ class SerialLoaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not a supported file"):
                 serial.resolve_image(directory, "../outside.png")
 
-    def test_validation_requires_queue_folder_selection(self):
+    def test_validation_allows_an_unselected_serial_branch(self):
         with tempfile.TemporaryDirectory() as directory:
             result = serial.LoadImageSeriallyFromFolder.VALIDATE_INPUTS(
                 directory, ""
             )
-        self.assertIn("Queue Folder button", result)
+        self.assertIs(result, True)
+
+    def test_validation_allows_a_stale_filename_on_an_unselected_branch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = serial.LoadImageSeriallyFromFolder.VALIDATE_INPUTS(
+                directory, "no-longer-present.png"
+            )
+        self.assertIs(result, True)
+
+    def test_normal_queue_returns_placeholder_for_an_eager_inactive_branch(self):
+        result = serial.LoadImageSeriallyFromFolder().load(
+            "/folder/does/not/need/to/exist", "stale.png", False
+        )
+
+        self.assertEqual(result[0].shape, (1, 1, 1, 3))
+        self.assertEqual(result[1:], ("", 0, 0))
+
+    def test_queue_folder_submission_still_requires_an_assigned_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "Queue Folder button"):
+                serial.LoadImageSeriallyFromFolder().load(directory, "", True)
 
     def test_image_content_participates_in_cache_invalidation(self):
         with tempfile.TemporaryDirectory() as directory:
             image_path = Path(directory) / "sample.png"
             Image.new("RGB", (1, 1), (0, 0, 0)).save(image_path)
             before = serial.LoadImageSeriallyFromFolder.IS_CHANGED(
-                directory, image_path.name
+                directory, image_path.name, True
             )
             Image.new("RGB", (2, 1), (0, 0, 0)).save(image_path)
             after = serial.LoadImageSeriallyFromFolder.IS_CHANGED(
-                directory, image_path.name
+                directory, image_path.name, True
             )
         self.assertNotEqual(before, after)
 
@@ -122,10 +142,11 @@ class SerialLoaderTests(unittest.TestCase):
         self.assertFalse(hasattr(node, "OUTPUT_IS_LIST"))
 
     def test_internal_filename_input_has_no_visible_socket(self):
-        filename_options = serial.LoadImageSeriallyFromFolder.INPUT_TYPES()[
-            "required"
-        ]["filename"][1]
+        required = serial.LoadImageSeriallyFromFolder.INPUT_TYPES()["required"]
+        filename_options = required["filename"][1]
+        submission_options = required["queue_folder_submission"][1]
         self.assertTrue(filename_options["socketless"])
+        self.assertTrue(submission_options["socketless"])
 
 
 class SerialListingRouteTests(unittest.IsolatedAsyncioTestCase):

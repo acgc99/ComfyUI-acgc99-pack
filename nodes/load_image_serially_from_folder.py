@@ -3,7 +3,9 @@
 import os
 
 from aiohttp import web
+import numpy as np
 import server
+import torch
 
 from .load_image_from_folder import (
     list_image_files,
@@ -24,6 +26,11 @@ def resolve_image(directory, filename, image_files=None):
     return os.path.join(directory, filename)
 
 
+def inactive_image():
+    """Return a valid placeholder for eager switches that ignore this branch."""
+    return torch.from_numpy(np.zeros((1, 1, 1, 3), dtype=np.float32))
+
+
 class LoadImageSeriallyFromFolder:
     """Load the single image assigned to the current queued prompt."""
 
@@ -35,6 +42,10 @@ class LoadImageSeriallyFromFolder:
                 "filename": (
                     "STRING",
                     {"default": "", "socketless": True},
+                ),
+                "queue_folder_submission": (
+                    "BOOLEAN",
+                    {"default": False, "socketless": True},
                 ),
             }
         }
@@ -48,7 +59,14 @@ class LoadImageSeriallyFromFolder:
         "Only the image assigned to the current prompt is loaded into memory."
     )
 
-    def load(self, folder, filename):  # pylint: disable=missing-function-docstring
+    def load(
+        self, folder, filename, queue_folder_submission=False
+    ):  # pylint: disable=missing-function-docstring
+        # Many switch nodes eagerly execute both branches. A normal Queue Prompt
+        # must therefore give the unselected serial branch a valid, cheap value.
+        if not queue_folder_submission:
+            return (inactive_image(), "", 0, 0)
+
         directory = resolve_directory(folder)
         image_files = list_image_files(directory)
         resolve_image(directory, filename, image_files)
@@ -56,7 +74,12 @@ class LoadImageSeriallyFromFolder:
         return (image, filename, image_files.index(filename) + 1, len(image_files))
 
     @classmethod
-    def IS_CHANGED(cls, folder, filename):  # pylint: disable=invalid-name
+    def IS_CHANGED(
+        cls, folder, filename, queue_folder_submission=False
+    ):  # pylint: disable=invalid-name
+        if not queue_folder_submission:
+            return "inactive"
+
         try:
             directory = resolve_directory(folder)
             image_path = resolve_image(directory, filename)
@@ -66,12 +89,13 @@ class LoadImageSeriallyFromFolder:
             return float("nan")
 
     @classmethod
-    def VALIDATE_INPUTS(cls, folder, filename):  # pylint: disable=invalid-name
-        try:
-            directory = resolve_directory(folder)
-            resolve_image(directory, filename)
-        except (OSError, ValueError) as error:
-            return str(error)
+    def VALIDATE_INPUTS(
+        cls, folder, filename, queue_folder_submission=False
+    ):  # pylint: disable=invalid-name
+        # ComfyUI validates every submitted node before lazy switches choose which
+        # inputs to execute. Validating the browser-populated filename here would
+        # therefore reject a prompt even when this node is on an inactive branch.
+        # ``load`` performs the same checks if the branch is actually selected.
         return True
 
 

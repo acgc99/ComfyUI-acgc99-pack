@@ -48,7 +48,13 @@ async function selectFolder(node, folderWidget, button, notifyChange = true) {
 }
 
 
-async function queueFolder(node, folderWidget, filenameWidget, button) {
+async function queueFolder(
+  node,
+  folderWidget,
+  filenameWidget,
+  submissionWidget,
+  button
+) {
   button.disabled = true;
   try {
     if (app.processingQueue) {
@@ -76,9 +82,11 @@ async function queueFolder(node, folderWidget, filenameWidget, button) {
     }
 
     const originalFilename = filenameWidget.value;
+    const originalSubmission = submissionWidget.value;
     try {
       for (let index = 0; index < files.length; index += 1) {
         filenameWidget.value = files[index];
+        submissionWidget.value = true;
         setButtonLabel(node, button, `Queueing ${index + 1}/${files.length}`);
 
         const queued = await app.queuePrompt(0, 1);
@@ -88,6 +96,7 @@ async function queueFolder(node, folderWidget, filenameWidget, button) {
       }
     } finally {
       filenameWidget.value = originalFilename;
+      submissionWidget.value = originalSubmission;
     }
 
     console.info(`Queued ${files.length} images as separate prompts.`);
@@ -132,12 +141,23 @@ app.registerExtension({
         );
         filenameWidget.type = "hidden";
         filenameWidget.computeSize = () => [0, -4];
+        const submissionWidget = node.widgets.find(
+          (widget) => widget.name === "queue_folder_submission"
+        );
+        submissionWidget.type = "hidden";
+        submissionWidget.computeSize = () => [0, -4];
 
         const queueButton = node.addWidget(
           "button",
           "Queue Folder",
           null,
-          () => queueFolder(node, folderWidget, filenameWidget, queueButton)
+          () => queueFolder(
+            node,
+            folderWidget,
+            filenameWidget,
+            submissionWidget,
+            queueButton
+          )
         );
       }
     };
