@@ -1,0 +1,155 @@
+import asyncio
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+import numpy as np
+from PIL import Image
+
+
+class DummyRoutes:
+    def __init__(self):
+        self.paths = []
+
+    def post(self, path):
+        self.paths.append(path)
+        return lambda handler: handler
+
+
+node_helpers_stub = types.SimpleNamespace(
+    pillow=lambda function, *args, **kwargs: function(*args, **kwargs)
+)
+torch_stub = types.SimpleNamespace(from_numpy=lambda array: array)
+routes = DummyRoutes()
+server_stub = types.SimpleNamespace(
+    PromptServer=types.SimpleNamespace(
+        instance=types.SimpleNamespace(routes=routes)
+    )
+)
+
+original_modules = {
+    name: sys.modules.get(name) for name in ("node_helpers", "torch", "server")
+}
+sys.modules["node_helpers"] = node_helpers_stub
+sys.modules["torch"] = torch_stub
+sys.modules["server"] = server_stub
+package_name = "acgc99_serial_test_nodes"
+nodes_path = Path(__file__).parents[1] / "nodes"
+package = types.ModuleType(package_name)
+package.__path__ = [str(nodes_path)]
+sys.modules[package_name] = package
+try:
+    loader_name = f"{package_name}.load_image_from_folder"
+    loader_spec = importlib.util.spec_from_file_location(
+        loader_name, nodes_path / "load_image_from_folder.py"
+    )
+    loader_module = importlib.util.module_from_spec(loader_spec)
+    sys.modules[loader_name] = loader_module
+    loader_spec.loader.exec_module(loader_module)
+
+    serial_name = f"{package_name}.load_image_serially_from_folder"
+    serial_spec = importlib.util.spec_from_file_location(
+        serial_name, nodes_path / "load_image_serially_from_folder.py"
+    )
+    serial = importlib.util.module_from_spec(serial_spec)
+    sys.modules[serial_name] = serial
+    serial_spec.loader.exec_module(serial)
+finally:
+    for name, original in original_modules.items():
+        if original is None:
+            del sys.modules[name]
+        else:
+            sys.modules[name] = original
+
+
+class SerialLoaderTests(unittest.TestCase):
+    def test_loads_only_the_filename_assigned_to_the_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Image.new("RGB", (1, 1), (255, 0, 0)).save(
+                Path(directory) / "first.png"
+            )
+            Image.new("RGB", (1, 1), (0, 255, 0)).save(
+                Path(directory) / "second.png"
+            )
+            files = loader_module.list_image_files(directory)
+
+            with mock.patch.object(
+                serial, "load_and_process_images", return_value=["one tensor"]
+            ) as process:
+                result = serial.LoadImageSeriallyFromFolder().load(
+                    directory, "second.png"
+                )
+
+        self.assertEqual(
+            result,
+            ("one tensor", "second.png", files.index("second.png") + 1, 2),
+        )
+        process.assert_called_once_with(["second.png"], directory)
+
+    def test_rejects_a_filename_outside_the_selected_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "not a supported file"):
+                serial.resolve_image(directory, "../outside.png")
+
+    def test_validation_requires_queue_folder_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = serial.LoadImageSeriallyFromFolder.VALIDATE_INPUTS(
+                directory, ""
+            )
+        self.assertIn("Queue Folder button", result)
+
+    def test_image_content_participates_in_cache_invalidation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image_path = Path(directory) / "sample.png"
+            Image.new("RGB", (1, 1), (0, 0, 0)).save(image_path)
+            before = serial.LoadImageSeriallyFromFolder.IS_CHANGED(
+                directory, image_path.name
+            )
+            Image.new("RGB", (2, 1), (0, 0, 0)).save(image_path)
+            after = serial.LoadImageSeriallyFromFolder.IS_CHANGED(
+                directory, image_path.name
+            )
+        self.assertNotEqual(before, after)
+
+    def test_declares_one_image_per_prompt(self):
+        node = serial.LoadImageSeriallyFromFolder
+        self.assertEqual(node.RETURN_TYPES, ("IMAGE", "STRING", "INT", "INT"))
+        self.assertFalse(hasattr(node, "OUTPUT_IS_LIST"))
+
+
+class SerialListingRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_route_returns_supported_files_without_loading_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Image.new("RGB", (1, 1)).save(Path(directory) / "sample.PNG")
+            (Path(directory) / "notes.txt").write_text("ignored", encoding="utf-8")
+            request = types.SimpleNamespace(
+                json=mock.AsyncMock(return_value={"folder": directory})
+            )
+
+            with mock.patch.object(
+                serial, "load_and_process_images"
+            ) as process:
+                response = await serial.list_serial_images(request)
+
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.text), {"files": ["sample.PNG"], "count": 1})
+        process.assert_not_called()
+
+    async def test_route_rejects_an_empty_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            request = types.SimpleNamespace(
+                json=mock.AsyncMock(return_value={"folder": directory})
+            )
+            response = await serial.list_serial_images(request)
+
+        self.assertEqual(response.status, 400)
+        self.assertIn("No supported images", json.loads(response.text)["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,20 @@
+[project]
+name = "comfyui-acgc99-pack"
+version = "1.0.0"
+description = "A collection of ComfyUI custom nodes and utilities by acgc99."
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = []
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+
+[project.urls]
+Repository = "https://github.com/acgc99/ComfyUI-acgc99-pack"
+"Bug Tracker" = "https://github.com/acgc99/ComfyUI-acgc99-pack/issues"
+
+[tool.comfy]
+PublisherId = "acgc99"
+DisplayName = "ComfyUI-acgc99-pack"

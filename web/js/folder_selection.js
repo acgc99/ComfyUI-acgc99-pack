@@ -1,0 +1,145 @@
+import { api } from "../../../scripts/api.js";
+import { app } from "../../../scripts/app.js";
+
+
+const SUPPORTED_NODES = new Set([
+  "acgc99_SelectFolder",
+  "acgc99_LoadImageFromFolder",
+  "acgc99_LoadImageSeriallyFromFolder",
+]);
+
+const SERIAL_NODE = "acgc99_LoadImageSeriallyFromFolder";
+
+
+function setButtonLabel(node, button, label) {
+  button.name = label;
+  node.setDirtyCanvas(true, true);
+}
+
+
+async function selectFolder(node, folderWidget, button, notifyChange = true) {
+  button.disabled = true;
+  try {
+    const response = await api.fetchApi("/acgc99/select-folder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current: folderWidget.value }),
+    });
+    if (!response.ok) {
+      throw new Error(`Request failed with status ${response.status}`);
+    }
+
+    const result = await response.json();
+    if (result.status === "selected") {
+      folderWidget.value = result.path;
+      if (notifyChange) {
+        folderWidget.callback?.(result.path);
+      }
+      node.setDirtyCanvas(true, true);
+    } else if (result.status === "error") {
+      throw new Error(result.error);
+    }
+  } catch (error) {
+    console.error("Folder selection failed:", error);
+    window.alert(`Folder selection failed: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+
+async function queueFolder(node, folderWidget, filenameWidget, button) {
+  button.disabled = true;
+  try {
+    if (app.processingQueue) {
+      throw new Error("Wait for the current queue submission to finish");
+    }
+
+    const folder = String(folderWidget.value ?? "").trim();
+    if (!folder) {
+      throw new Error("Select a folder first");
+    }
+
+    const response = await api.fetchApi("/acgc99/serial-image/list", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder }),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error ?? `Request failed with status ${response.status}`);
+    }
+
+    const files = result.files;
+    if (!window.confirm(`Queue ${files.length} images as separate prompts?`)) {
+      return;
+    }
+
+    const originalFilename = filenameWidget.value;
+    try {
+      for (let index = 0; index < files.length; index += 1) {
+        filenameWidget.value = files[index];
+        setButtonLabel(node, button, `Queueing ${index + 1}/${files.length}`);
+
+        const queued = await app.queuePrompt(0, 1);
+        if (!queued) {
+          throw new Error(`ComfyUI rejected prompt ${index + 1}`);
+        }
+      }
+    } finally {
+      filenameWidget.value = originalFilename;
+    }
+
+    console.info(`Queued ${files.length} images as separate prompts.`);
+  } catch (error) {
+    console.error("Serial folder queue failed:", error);
+    window.alert(`Serial folder queue failed: ${error.message}`);
+  } finally {
+    setButtonLabel(node, button, "Queue Folder");
+    button.disabled = false;
+  }
+}
+
+
+app.registerExtension({
+  name: "ComfyUI-acgc99-pack.FolderPicker",
+  async beforeRegisterNodeDef(nodeType, nodeData) {
+    if (!SUPPORTED_NODES.has(nodeData.name)) return;
+
+    const onNodeCreated = nodeType.prototype.onNodeCreated;
+    nodeType.prototype.onNodeCreated = function () {
+      onNodeCreated?.apply(this, arguments);
+
+      const node = this;
+      const folderWidget = node.widgets.find(
+        (widget) => widget.name === "folder"
+      );
+      const selectButton = node.addWidget(
+        "button",
+        "Select Folder",
+        null,
+        () => selectFolder(
+          node,
+          folderWidget,
+          selectButton,
+          nodeData.name !== SERIAL_NODE
+        )
+      );
+
+      if (nodeData.name === SERIAL_NODE) {
+        const filenameWidget = node.widgets.find(
+          (widget) => widget.name === "filename"
+        );
+        filenameWidget.type = "hidden";
+        filenameWidget.computeSize = () => [0, -4];
+
+        const queueButton = node.addWidget(
+          "button",
+          "Queue Folder",
+          null,
+          () => queueFolder(node, folderWidget, filenameWidget, queueButton)
+        );
+      }
+    };
+  },
+});

@@ -1,0 +1,87 @@
+"""Load one host-folder image per independently queued ComfyUI prompt."""
+
+import os
+
+from aiohttp import web
+import server
+
+from .load_image_from_folder import (
+    list_image_files,
+    load_and_process_images,
+    resolve_directory,
+)
+
+
+def resolve_image(directory, filename, image_files=None):
+    """Resolve a queued filename and ensure it still belongs to the folder."""
+    if not filename:
+        raise ValueError("No image is queued. Use the Queue Folder button.")
+
+    image_files = list_image_files(directory) if image_files is None else image_files
+    if filename not in image_files:
+        raise ValueError(f"Image is not a supported file in the folder: {filename}")
+
+    return os.path.join(directory, filename)
+
+
+class LoadImageSeriallyFromFolder:
+    """Load the single image assigned to the current queued prompt."""
+
+    @classmethod
+    def INPUT_TYPES(cls):  # pylint: disable=invalid-name,missing-function-docstring
+        return {
+            "required": {
+                "folder": ("STRING", {"default": ""}),
+                "filename": ("STRING", {"default": ""}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE", "STRING", "INT", "INT")
+    RETURN_NAMES = ("image", "filename", "index", "total")
+    FUNCTION = "load"
+    CATEGORY = "acgc99"
+    DESCRIPTION = (
+        "Queue one independent workflow execution per image in a host folder. "
+        "Only the image assigned to the current prompt is loaded into memory."
+    )
+
+    def load(self, folder, filename):  # pylint: disable=missing-function-docstring
+        directory = resolve_directory(folder)
+        image_files = list_image_files(directory)
+        resolve_image(directory, filename, image_files)
+        image = load_and_process_images([filename], directory)[0]
+        return (image, filename, image_files.index(filename) + 1, len(image_files))
+
+    @classmethod
+    def IS_CHANGED(cls, folder, filename):  # pylint: disable=invalid-name
+        try:
+            directory = resolve_directory(folder)
+            image_path = resolve_image(directory, filename)
+            stat = os.stat(image_path)
+            return f"{stat.st_mtime_ns}:{stat.st_size}"
+        except (OSError, ValueError):
+            return float("nan")
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, folder, filename):  # pylint: disable=invalid-name
+        try:
+            directory = resolve_directory(folder)
+            resolve_image(directory, filename)
+        except (OSError, ValueError) as error:
+            return str(error)
+        return True
+
+
+@server.PromptServer.instance.routes.post("/acgc99/serial-image/list")
+async def list_serial_images(request):
+    """List images that the browser should submit as individual prompts."""
+    try:
+        body = await request.json()
+        directory = resolve_directory(body.get("folder", ""))
+        files = list_image_files(directory)
+        if not files:
+            raise ValueError("No supported images found in folder")
+    except (OSError, ValueError) as error:
+        return web.json_response({"error": str(error)}, status=400)
+
+    return web.json_response({"files": files, "count": len(files)})
