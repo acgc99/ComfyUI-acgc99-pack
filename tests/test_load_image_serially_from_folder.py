@@ -121,6 +121,12 @@ class SerialLoaderTests(unittest.TestCase):
         self.assertEqual(node.RETURN_TYPES, ("IMAGE", "STRING", "INT", "INT"))
         self.assertFalse(hasattr(node, "OUTPUT_IS_LIST"))
 
+    def test_internal_filename_input_has_no_visible_socket(self):
+        filename_options = serial.LoadImageSeriallyFromFolder.INPUT_TYPES()[
+            "required"
+        ]["filename"][1]
+        self.assertTrue(filename_options["socketless"])
+
 
 class SerialListingRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_route_returns_supported_files_without_loading_them(self):

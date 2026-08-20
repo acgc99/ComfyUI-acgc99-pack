@@ -32,7 +32,10 @@ class LoadImageSeriallyFromFolder:
         return {
             "required": {
                 "folder": ("STRING", {"default": ""}),
-                "filename": ("STRING", {"default": ""}),
+                "filename": (
+                    "STRING",
+                    {"default": "", "socketless": True},
+                ),
             }
         }
 
