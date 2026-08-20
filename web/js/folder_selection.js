@@ -17,6 +17,19 @@ function setButtonLabel(node, button, label) {
 }
 
 
+function clearSerialSubmission(node) {
+  const filenameWidget = node.widgets.find(
+    (widget) => widget.name === "filename"
+  );
+  const submissionWidget = node.widgets.find(
+    (widget) => widget.name === "queue_folder_submission"
+  );
+
+  if (filenameWidget) filenameWidget.value = "";
+  if (submissionWidget) submissionWidget.value = false;
+}
+
+
 async function selectFolder(node, folderWidget, button, notifyChange = true) {
   button.disabled = true;
   try {
@@ -81,8 +94,6 @@ async function queueFolder(
       return;
     }
 
-    const originalFilename = filenameWidget.value;
-    const originalSubmission = submissionWidget.value;
     try {
       for (let index = 0; index < files.length; index += 1) {
         filenameWidget.value = files[index];
@@ -95,8 +106,7 @@ async function queueFolder(
         }
       }
     } finally {
-      filenameWidget.value = originalFilename;
-      submissionWidget.value = originalSubmission;
+      clearSerialSubmission(node);
     }
 
     console.info(`Queued ${files.length} images as separate prompts.`);
@@ -114,6 +124,18 @@ app.registerExtension({
   name: "ComfyUI-acgc99-pack.FolderPicker",
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (!SUPPORTED_NODES.has(nodeData.name)) return;
+
+    if (nodeData.name === SERIAL_NODE) {
+      const onConfigure = nodeType.prototype.onConfigure;
+      nodeType.prototype.onConfigure = function () {
+        onConfigure?.apply(this, arguments);
+
+        // These values identify prompts created by Queue Folder. They can be
+        // captured by workflow autosave while that queue is being assembled,
+        // but must never make an ordinary Queue Prompt load a stale file.
+        clearSerialSubmission(this);
+      };
+    }
 
     const onNodeCreated = nodeType.prototype.onNodeCreated;
     nodeType.prototype.onNodeCreated = function () {
