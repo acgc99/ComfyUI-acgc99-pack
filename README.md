@@ -10,6 +10,10 @@ Adds **Settings → Appearance → Nodes → Global node shape**, with **Default
 
 ## Nodes
 
+### Load Image (with Filename)
+
+Behaves like ComfyUI's built-in **Load Image** node and additionally returns the selected file's name.
+
 ### Select Folder
 
 Opens a folder dialog and outputs the selected path as a string. I found this useful in combination with `Load Image For Loop` from [ComfyUI-Easy-Use](https://github.com/yolain/Comfyui-Easy-Use). However, my preferred option is [`Load Image Serially (from Folder)`](#load-image-serially-from-folder) from this package.
