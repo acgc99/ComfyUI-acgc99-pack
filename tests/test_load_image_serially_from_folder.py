@@ -25,6 +25,22 @@ node_helpers_stub = types.SimpleNamespace(
     pillow=lambda function, *args, **kwargs: function(*args, **kwargs)
 )
 torch_stub = types.SimpleNamespace(from_numpy=lambda array: array)
+
+
+class BuiltInPreviewImage:
+    save_images = mock.Mock(
+        return_value={
+            "ui": {
+                "images": [
+                    {"filename": "preview.png", "subfolder": "", "type": "temp"}
+                ]
+            },
+            "result": ("preview tensor",),
+        }
+    )
+
+
+nodes_stub = types.SimpleNamespace(PreviewImage=BuiltInPreviewImage)
 routes = DummyRoutes()
 server_stub = types.SimpleNamespace(
     PromptServer=types.SimpleNamespace(
@@ -33,11 +49,13 @@ server_stub = types.SimpleNamespace(
 )
 
 original_modules = {
-    name: sys.modules.get(name) for name in ("node_helpers", "torch", "server")
+    name: sys.modules.get(name)
+    for name in ("node_helpers", "torch", "server", "nodes")
 }
 sys.modules["node_helpers"] = node_helpers_stub
 sys.modules["torch"] = torch_stub
 sys.modules["server"] = server_stub
+sys.modules["nodes"] = nodes_stub
 package_name = "acgc99_serial_test_nodes"
 nodes_path = Path(__file__).parents[1] / "nodes"
 package = types.ModuleType(package_name)
@@ -86,9 +104,10 @@ class SerialLoaderTests(unittest.TestCase):
                 )
 
         self.assertEqual(
-            result,
+            result["result"],
             ("one tensor", "second.png", files.index("second.png") + 1, 2),
         )
+        self.assertEqual(result["ui"], {"images": []})
         process.assert_called_once_with(["second.png"], directory)
 
     def test_rejects_a_filename_outside_the_selected_folder(self):
@@ -115,8 +134,31 @@ class SerialLoaderTests(unittest.TestCase):
             "/folder/does/not/need/to/exist", "stale.png", False
         )
 
-        self.assertEqual(result[0].shape, (1, 1, 1, 3))
-        self.assertEqual(result[1:], ("", 0, 0))
+        self.assertEqual(result["result"][0].shape, (1, 1, 1, 3))
+        self.assertEqual(result["result"][1:], ("", 0, 0))
+        self.assertEqual(result["ui"], {"images": []})
+
+    def test_show_preview_returns_comfyui_preview_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Image.new("RGB", (1, 1)).save(Path(directory) / "sample.png")
+            with mock.patch.object(
+                serial, "load_and_process_images", return_value=["image tensor"]
+            ):
+                with mock.patch.object(
+                    BuiltInPreviewImage,
+                    "save_images",
+                    wraps=BuiltInPreviewImage.save_images,
+                ) as save_preview:
+                    result = serial.LoadImageSeriallyFromFolder().load(
+                        directory, "sample.png", True, True
+                    )
+
+        self.assertEqual(
+            result["ui"]["images"][0],
+            {"filename": "preview.png", "subfolder": "", "type": "temp"},
+        )
+        self.assertEqual(result["result"], ("image tensor", "sample.png", 1, 1))
+        save_preview.assert_called_once_with("image tensor")
 
     def test_queue_folder_submission_still_requires_an_assigned_image(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -145,8 +187,10 @@ class SerialLoaderTests(unittest.TestCase):
         required = serial.LoadImageSeriallyFromFolder.INPUT_TYPES()["required"]
         filename_options = required["filename"][1]
         submission_options = required["queue_folder_submission"][1]
+        preview_options = required["show_preview"][1]
         self.assertTrue(filename_options["socketless"])
         self.assertTrue(submission_options["socketless"])
+        self.assertFalse(preview_options["default"])
 
 
 class SerialListingRouteTests(unittest.IsolatedAsyncioTestCase):
