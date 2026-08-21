@@ -73,7 +73,7 @@ class LoadImageFromFolderTests(unittest.TestCase):
         ) as process:
             result = load_image_from_folder.LoadImageFromFolder().load(directory)
 
-        self.assertEqual(result, (["loaded images"],))
+        self.assertEqual(result, (["loaded images"], directory))
         process.assert_called_once_with(["second.WEBP", "first.PNG"], directory)
 
     def test_accepts_a_folder_outside_comfyui_input(self):
@@ -92,10 +92,11 @@ class LoadImageFromFolderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Folder does not exist"):
                 load_image_from_folder.LoadImageFromFolder().load(missing)
 
-    def test_output_is_an_image_list(self):
+    def test_outputs_an_image_list_and_full_folder_path(self):
         node = load_image_from_folder.LoadImageFromFolder
-        self.assertEqual(node.RETURN_TYPES, ("IMAGE",))
-        self.assertEqual(node.OUTPUT_IS_LIST, (True,))
+        self.assertEqual(node.RETURN_TYPES, ("IMAGE", "STRING"))
+        self.assertEqual(node.RETURN_NAMES, ("images", "foldername"))
+        self.assertEqual(node.OUTPUT_IS_LIST, (True, False))
         self.assertEqual(node.CATEGORY, "acgc99")
 
 

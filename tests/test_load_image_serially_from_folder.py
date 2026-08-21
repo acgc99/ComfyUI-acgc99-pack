@@ -105,7 +105,13 @@ class SerialLoaderTests(unittest.TestCase):
 
         self.assertEqual(
             result["result"],
-            ("one tensor", "second.png", files.index("second.png") + 1, 2),
+            (
+                "one tensor",
+                "second.png",
+                directory,
+                files.index("second.png") + 1,
+                2,
+            ),
         )
         self.assertEqual(result["ui"], {"images": []})
         process.assert_called_once_with(["second.png"], directory)
@@ -135,7 +141,7 @@ class SerialLoaderTests(unittest.TestCase):
         )
 
         self.assertEqual(result["result"][0].shape, (1, 1, 1, 3))
-        self.assertEqual(result["result"][1:], ("", 0, 0))
+        self.assertEqual(result["result"][1:], ("", "", 0, 0))
         self.assertEqual(result["ui"], {"images": []})
 
     def test_show_preview_returns_comfyui_preview_metadata(self):
@@ -157,7 +163,10 @@ class SerialLoaderTests(unittest.TestCase):
             result["ui"]["images"][0],
             {"filename": "preview.png", "subfolder": "", "type": "temp"},
         )
-        self.assertEqual(result["result"], ("image tensor", "sample.png", 1, 1))
+        self.assertEqual(
+            result["result"],
+            ("image tensor", "sample.png", directory, 1, 1),
+        )
         save_preview.assert_called_once_with("image tensor")
 
     def test_queue_folder_submission_still_requires_an_assigned_image(self):
@@ -180,7 +189,14 @@ class SerialLoaderTests(unittest.TestCase):
 
     def test_declares_one_image_per_prompt(self):
         node = serial.LoadImageSeriallyFromFolder
-        self.assertEqual(node.RETURN_TYPES, ("IMAGE", "STRING", "INT", "INT"))
+        self.assertEqual(
+            node.RETURN_TYPES,
+            ("IMAGE", "STRING", "STRING", "INT", "INT"),
+        )
+        self.assertEqual(
+            node.RETURN_NAMES,
+            ("image", "filename", "foldername", "index", "total"),
+        )
         self.assertFalse(hasattr(node, "OUTPUT_IS_LIST"))
 
     def test_internal_filename_input_has_no_visible_socket(self):

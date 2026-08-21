@@ -63,7 +63,7 @@ class LoadImageWithFilenameTests(unittest.TestCase):
         self.assertEqual(node.IS_CHANGED("sample.png"), "hash:sample.png")
         self.assertTrue(node.VALIDATE_INPUTS("sample.png"))
 
-    def test_appends_resolved_basename_to_builtin_outputs(self):
+    def test_appends_resolved_basename_and_folder_to_builtin_outputs(self):
         node = load_image_with_filename.LoadImageWithFilename()
 
         with mock.patch.object(
@@ -73,14 +73,23 @@ class LoadImageWithFilenameTests(unittest.TestCase):
         ) as builtin_load:
             result = node.load_image_with_filename("subfolder/sample.png")
 
-        self.assertEqual(result, ("loaded image", "loaded mask", "sample.png"))
+        self.assertEqual(
+            result,
+            ("loaded image", "loaded mask", "sample.png", "/input/subfolder"),
+        )
         builtin_load.assert_called_once_with("subfolder/sample.png")
 
-    def test_declares_builtin_outputs_plus_filename(self):
+    def test_declares_builtin_outputs_plus_filename_and_folder(self):
         node = load_image_with_filename.LoadImageWithFilename
 
-        self.assertEqual(node.RETURN_TYPES, ("IMAGE", "MASK", "STRING"))
-        self.assertEqual(node.RETURN_NAMES, ("image", "mask", "filename"))
+        self.assertEqual(
+            node.RETURN_TYPES,
+            ("IMAGE", "MASK", "STRING", "STRING"),
+        )
+        self.assertEqual(
+            node.RETURN_NAMES,
+            ("image", "mask", "filename", "foldername"),
+        )
         self.assertEqual(node.CATEGORY, "acgc99")
 
 

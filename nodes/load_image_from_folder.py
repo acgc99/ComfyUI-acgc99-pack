@@ -57,17 +57,18 @@ class LoadImageFromFolder:
     def INPUT_TYPES(cls):  # pylint: disable=invalid-name,missing-function-docstring
         return {"required": {"folder": ("STRING", {"default": ""})}}
 
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("images",)
-    OUTPUT_IS_LIST = (True,)
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("images", "foldername")
+    OUTPUT_IS_LIST = (True, False)
     FUNCTION = "load"
     CATEGORY = "acgc99"
     DESCRIPTION = (
         "Load images from any folder on the ComfyUI host and return them as a "
-        "list. Supported formats: PNG, JPG, JPEG, and WEBP."
+        "list, together with the folder's full path. Supported formats: PNG, "
+        "JPG, JPEG, and WEBP."
     )
 
     def load(self, folder):  # pylint: disable=missing-function-docstring
         directory = resolve_directory(folder)
         image_files = list_image_files(directory)
-        return (load_and_process_images(image_files, directory),)
+        return (load_and_process_images(image_files, directory), directory)

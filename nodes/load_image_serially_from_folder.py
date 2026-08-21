@@ -52,13 +52,14 @@ class LoadImageSeriallyFromFolder:
             }
         }
 
-    RETURN_TYPES = ("IMAGE", "STRING", "INT", "INT")
-    RETURN_NAMES = ("image", "filename", "index", "total")
+    RETURN_TYPES = ("IMAGE", "STRING", "STRING", "INT", "INT")
+    RETURN_NAMES = ("image", "filename", "foldername", "index", "total")
     FUNCTION = "load"
     CATEGORY = "acgc99"
     DESCRIPTION = (
         "Queue one independent workflow execution per image in a host folder. "
-        "Only the image assigned to the current prompt is loaded into memory."
+        "Only the image assigned to the current prompt is loaded into memory. "
+        "Also returns the folder's full path."
     )
 
     def load(
@@ -71,13 +72,22 @@ class LoadImageSeriallyFromFolder:
         # Many switch nodes eagerly execute both branches. A normal Queue Prompt
         # must therefore give the unselected serial branch a valid, cheap value.
         if not queue_folder_submission:
-            return {"ui": {"images": []}, "result": (inactive_image(), "", 0, 0)}
+            return {
+                "ui": {"images": []},
+                "result": (inactive_image(), "", "", 0, 0),
+            }
 
         directory = resolve_directory(folder)
         image_files = list_image_files(directory)
         resolve_image(directory, filename, image_files)
         image = load_and_process_images([filename], directory)[0]
-        result = (image, filename, image_files.index(filename) + 1, len(image_files))
+        result = (
+            image,
+            filename,
+            directory,
+            image_files.index(filename) + 1,
+            len(image_files),
+        )
         if not show_preview:
             return {"ui": {"images": []}, "result": result}
 
