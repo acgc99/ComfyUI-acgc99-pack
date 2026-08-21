@@ -9,6 +9,7 @@ const SUPPORTED_NODES = new Set([
 ]);
 
 const SERIAL_NODE = "acgc99_LoadImageSeriallyFromFolder";
+const SELECT_FOLDER_NODE = "acgc99_SelectFolder";
 
 
 function setButtonLabel(node, button, label) {
@@ -27,6 +28,22 @@ function clearSerialSubmission(node) {
 
   if (filenameWidget) filenameWidget.value = "";
   if (submissionWidget) submissionWidget.value = false;
+}
+
+
+function getFolderValue(node, folderWidget) {
+  const folderInput = node.inputs?.find((input) => input.name === "folder");
+  if (folderInput?.link == null) return folderWidget.value;
+
+  const link = app.graph?.getLink(folderInput.link);
+  const source = link && app.graph.getNodeById(link.origin_id);
+  if (source?.type !== SELECT_FOLDER_NODE || link.origin_slot !== 0) {
+    throw new Error(
+      "Queue Folder can only read a connected path directly from Select Folder"
+    );
+  }
+
+  return source.widgets?.find((widget) => widget.name === "folder")?.value;
 }
 
 
@@ -74,7 +91,7 @@ async function queueFolder(
       throw new Error("Wait for the current queue submission to finish");
     }
 
-    const folder = String(folderWidget.value ?? "").trim();
+    const folder = String(getFolderValue(node, folderWidget) ?? "").trim();
     if (!folder) {
       throw new Error("Select a folder first");
     }

@@ -105,6 +105,8 @@ class LoadImageSeriallyFromFolder:
         del show_preview
         if not queue_folder_submission:
             return "inactive"
+        if not isinstance(folder, str) or not isinstance(filename, str):
+            return float("nan")
 
         try:
             directory = resolve_directory(folder)

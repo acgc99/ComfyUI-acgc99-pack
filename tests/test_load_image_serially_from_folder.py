@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -186,6 +187,13 @@ class SerialLoaderTests(unittest.TestCase):
                 directory, image_path.name, True
             )
         self.assertNotEqual(before, after)
+
+    def test_cache_check_accepts_an_unresolved_linked_folder(self):
+        result = serial.LoadImageSeriallyFromFolder.IS_CHANGED(
+            None, "sample.png", True
+        )
+
+        self.assertTrue(math.isnan(result))
 
     def test_declares_one_image_per_prompt(self):
         node = serial.LoadImageSeriallyFromFolder

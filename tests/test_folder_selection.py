@@ -175,6 +175,14 @@ class PickerFlowTests(unittest.TestCase):
         self.assertEqual(result.status, "cancelled")
 
 
+class SelectFolderNodeTests(unittest.TestCase):
+    def test_outputs_the_selected_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = folder_selection.SelectFolder().select(directory)
+
+        self.assertEqual(result, (directory,))
+
+
 class RouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_selected_response_contains_normalized_path(self):
         folder_selection.picker_lock = asyncio.Lock()
