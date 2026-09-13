@@ -8,7 +8,9 @@ const SUPPORTED_NODES = new Set([
   "acgc99_LoadImageSeriallyFromFolder",
 ]);
 
-const SERIAL_NODE = "acgc99_LoadImageSeriallyFromFolder";
+const SERIAL_NODES = new Set([
+  "acgc99_LoadImageSeriallyFromFolder",
+]);
 const SELECT_FOLDER_NODE = "acgc99_SelectFolder";
 
 
@@ -142,7 +144,7 @@ app.registerExtension({
   async beforeRegisterNodeDef(nodeType, nodeData) {
     if (!SUPPORTED_NODES.has(nodeData.name)) return;
 
-    if (nodeData.name === SERIAL_NODE) {
+    if (SERIAL_NODES.has(nodeData.name)) {
       const onConfigure = nodeType.prototype.onConfigure;
       nodeType.prototype.onConfigure = function () {
         onConfigure?.apply(this, arguments);
@@ -170,11 +172,11 @@ app.registerExtension({
           node,
           folderWidget,
           selectButton,
-          nodeData.name !== SERIAL_NODE
+          !SERIAL_NODES.has(nodeData.name)
         )
       );
 
-      if (nodeData.name === SERIAL_NODE) {
+      if (SERIAL_NODES.has(nodeData.name)) {
         const filenameWidget = node.widgets.find(
           (widget) => widget.name === "filename"
         );
